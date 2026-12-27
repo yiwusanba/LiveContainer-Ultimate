@@ -73,9 +73,9 @@
 - **三项内存权限源码级保留 + 免费账号优雅回退**：移植 `SideSign` 权限保留补丁（`increased-memory-limit`、`extended-virtual-addressing`、`increased-debugging-memory-limit`）与免费开发者账号 `FetchProvisioningProfilesOperation` 两级自动回退。
 - **系统游戏模式 & 性能与 JIT 中心**：默认支持 `LSSupportsGameMode` / `GCSupportsGameMode` / ProMotion 高刷，并在设置页顶部集中提供内存与权限核对、回环实测、配对与 DDI 管理、脚本库与脱敏诊断报告导出。
 
-### 6. 修复内置 SideStore 登录 `-20970` / `-29004`（适配 Apple 2026-12-25 新策略）
+### 6. 修复内置 SideStore 登录 `-20970` / `-29004` / `-22410` / HTTP 503（适配 Apple 2026-12-25 新策略）
 - **`-20970`（"Your account information was entered incorrectly"）**：自 2026-12-25 起，Apple 对未声明来源 App 的 GrandSlam `init` 请求一律返回 `-20970`（即使 Apple ID 与密码正确）。参照 [SideInstaller 2.7.1](https://github.com/FrizzleM/SideInstaller) 与 [SideKite 2.3.2](https://github.com/zhosix/sidekite) 的修复方式，`SideSign` 在密码交换（`init` / `complete`）请求中附带 `X-Apple-Client-App-Name: SideStore` 与 `X-Apple-I-Client-Bundle-Id: com.SideStore.SideStore`，Apple 恢复按账号校验（`apptokens` 与 2FA 页面保持原样）。
-- **`-29004`（possible environment mismatch）**：自 2026-12-20 起 Apple 会拒绝约 11/12 的新 anisette 身份且永不再接受。登录遇到 `-29004` 时，内置 SideStore 会自动丢弃被拒身份并重新生成（新的 identifier + adi.pb，最多 40 次，每次约 3-4 秒），无需再手动「重置 adi.pb」反复重试。
+- **`-29004` / `-22410` / HTTP 503**：自 2026-12-20 起 Apple 会拒绝约 11/12 的新 anisette 身份且永不再接受；同时占位序列号 `0` 与 `macOS` 拼写的客户端信息也会触发 `-29004`（possible environment mismatch）或 HTTP 503。现在统一改用 Mac 序列号 `C02000000000` 与 `Mac OS X` 拼写的客户端信息（Anisette 预配与登录请求保持一致）；登录遇到 `-29004` / `-22410` 时，内置 SideStore 会自动丢弃被拒身份并重新生成（新的 identifier + adi.pb，最多 40 次，每次约 3-4 秒），无需再手动「重置 adi.pb」或修改序列号。
 - **验证**：`scripts/verify_ipas.py` 在每次云端构建后强制检查内置 `SideStoreApp.framework` 二进制中已包含上述请求头与身份轮换标记，缺失则构建失败。
 
 ---

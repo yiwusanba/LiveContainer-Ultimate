@@ -1,8 +1,8 @@
 diff --git a/Sources/DeveloperPortal/Authentication.swift b/Sources/DeveloperPortal/Authentication.swift
-index 0b8e0f2..7028803 100644
+index 0b8e0f2..307ca00 100644
 --- a/Sources/DeveloperPortal/Authentication.swift
 +++ b/Sources/DeveloperPortal/Authentication.swift
-@@ -13,6 +13,18 @@ private enum PushedCodeState {
+@@ -13,6 +13,26 @@ private enum PushedCodeState {
      @TaskLocal static var handled = false
  }
  
@@ -18,17 +18,64 @@ index 0b8e0f2..7028803 100644
 +    static let appName = "SideStore"
 +}
 +
++/// What Apple's GrandSlam checks expect of the environment an anisette
++/// identity reports: the placeholder serial "0" is answered with -29004
++/// ("possible environment mismatch"), and a client whose OS is spelled
++/// `macOS` with HTTP 503. A Mac's own serial and the `Mac OS X` spelling pass.
++private enum GrandSlamEnvironment {
++    static let fallbackSerialNumber = "C02000000000"
++}
++
  public extension DeveloperPortal {
  
      func authenticate(appleID unsanitizedAppleID: String,
-@@ -317,13 +329,23 @@ public extension DeveloperPortal {
+@@ -27,6 +47,7 @@ public extension DeveloperPortal {
+         debugLog("[SideSign] Starting authenticate...")
+         verboseLog("[SideSign] Authenticating Apple ID: \(sanitizedAppleID)")
+ 
++        let serialNumber = resolvedSerialNumber(from: anisetteData)
+         let clientDictionary: [String: any Sendable] = [
+             "bootstrap": true,
+             "icscrec": true,
+@@ -40,7 +61,7 @@ public extension DeveloperPortal {
+             "X-Mme-Device-Id": anisetteData.deviceID,
+             "X-Apple-I-MD-LU": anisetteData.localUserID,
+             "X-Apple-I-MD-RINFO": anisetteData.routingInfo,
+-            "X-Apple-I-SRL-NO": anisetteData.serialNumber,
++            "X-Apple-I-SRL-NO": serialNumber,
+             "X-Apple-I-Client-Time": anisetteData.clientTime,
+             "X-Apple-I-TimeZone": anisetteData.timeZone
+         ]
+@@ -302,6 +323,20 @@ public extension DeveloperPortal {
+         return AuthSession(account: account, session: session)
+     }
+ 
++    /// The serial GrandSlam requests report. AnisetteKit's default "0" is the
++    /// placeholder of a Mac that never had one, and Apple's GrandSlam checks
++    /// answer it with -29004 ("possible environment mismatch").
++    private func resolvedSerialNumber(from anisetteData: AnisetteData) -> String {
++        let trimmed = anisetteData.serialNumber.trimmingCharacters(in: .whitespacesAndNewlines)
++        return (trimmed.isEmpty || trimmed == "0") ? GrandSlamEnvironment.fallbackSerialNumber : trimmed
++    }
++
++    /// Apple's GrandSlam edge answers a client whose OS is spelled `macOS` with
++    /// HTTP 503; the same Mac spelled `Mac OS X` passes.
++    private func resolvedClientInfo(from anisetteData: AnisetteData) -> String {
++        anisetteData.clientInfo.replacingOccurrences(of: "<macOS;", with: "<Mac OS X;")
++    }
++
+     func sendAuthenticationRequest(parameters requestParameters: [String: any Sendable], anisetteData: AnisetteData) async throws -> [String: any Sendable] {
+         let requestURL = Constants.URLs.grandSlamAuth
+         let h = customHeaders
+@@ -317,13 +352,23 @@ public extension DeveloperPortal {
          request.httpMethod = "POST"
          request.httpBody = plistData
  
 -        let headers: [String: String] = [
 +        var headers: [String: String] = [
              "Content-Type": "text/x-xml-plist",
-             "X-MMe-Client-Info": anisetteData.clientInfo,
+-            "X-MMe-Client-Info": anisetteData.clientInfo,
++            "X-MMe-Client-Info": resolvedClientInfo(from: anisetteData),
              "Accept": "*/*",
              "User-Agent": h.grandSlam.userAgent,
              "Connection": "close"
