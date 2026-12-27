@@ -33,6 +33,10 @@ echo "==> Applying SideSign memory entitlement retention patch"
 git -C "$TARGET_DIR/Dependencies/SideSign" apply --check "$SCRIPT_DIR/sidesign-752d1ef6-keep-memory-entitlements.patch"
 git -C "$TARGET_DIR/Dependencies/SideSign" apply "$SCRIPT_DIR/sidesign-752d1ef6-keep-memory-entitlements.patch"
 
+echo "==> Applying SideSign app-identity headers patch (Apple -20970 sign-in fix)"
+git -C "$TARGET_DIR/Dependencies/SideSign" apply --check "$SCRIPT_DIR/sidesign-752d1ef6-name-app-in-auth.patch"
+git -C "$TARGET_DIR/Dependencies/SideSign" apply "$SCRIPT_DIR/sidesign-752d1ef6-name-app-in-auth.patch"
+
 ACTUAL_MINIMUXER="$(git -C "$TARGET_DIR/Dependencies/minimuxer" rev-parse HEAD)"
 echo "==> minimuxer HEAD: $ACTUAL_MINIMUXER"
 if [ "$ACTUAL_MINIMUXER" != "$EXPECTED_MINIMUXER_COMMIT" ]; then
@@ -55,6 +59,10 @@ git -C "$TARGET_DIR" apply "$SCRIPT_DIR/sidestore-044bd72a-refreshall-deeplink.p
 echo "==> Applying SideStore zh-Hans SwiftUI localization helper patch"
 git -C "$TARGET_DIR" apply --check "$SCRIPT_DIR/sidestore-044bd72a-zh-hans-swiftui.patch"
 git -C "$TARGET_DIR" apply "$SCRIPT_DIR/sidestore-044bd72a-zh-hans-swiftui.patch"
+
+echo "==> Applying SideStore anisette identity rotation patch (Apple -29004 sign-in fix)"
+git -C "$TARGET_DIR" apply --check "$SCRIPT_DIR/sidestore-6c257acf-rotate-anisette-identity.patch"
+git -C "$TARGET_DIR" apply "$SCRIPT_DIR/sidestore-6c257acf-rotate-anisette-identity.patch"
 
 echo "==> Verifying applied diffs"
 git -C "$TARGET_DIR/Dependencies/SideSign" diff --stat

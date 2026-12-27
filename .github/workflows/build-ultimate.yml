@@ -10,7 +10,7 @@ on:
       release_tag:
         description: "Release tag name (when publish_release is true)"
         type: string
-        default: "v3.8.15.6-ultimate"
+        default: "v3.8.15.7-ultimate"
   push:
     branches: [main]
     paths-ignore:
@@ -285,6 +285,9 @@ jobs:
         run: |
           TAG="${{ inputs.release_tag }}"
           cat > dist/releases/release_notes.md <<'EOF'
+          - **修复内置 SideStore 登录报错 `-20970` / `-29004`（适配 Apple 2026-12-25 新策略，双版本均包含）**：
+            - 参考 [SideInstaller 2.7.1](https://github.com/FrizzleM/SideInstaller) 与 [SideKite 2.3.2](https://github.com/zhosix/sidekite) 的解决方式：SideSign 在 GrandSlam 密码交换（`init` / `complete`）请求中携带 `X-Apple-Client-App-Name: SideStore` 与 `X-Apple-I-Client-Bundle-Id: com.SideStore.SideStore`，Apple 不再对正确账号返回 `-20970`（"Your account information was entered incorrectly"）。
+            - Apple 自 2026-12-20 起以 `-29004`（possible environment mismatch）拒绝约 11/12 的新 anisette 身份，且被拒身份永不再接受；登录遇到 `-29004` 时自动丢弃被拒身份并重新生成（最多 40 次，每次约 3-4 秒），不再需要手动重置 adi.pb。
           - **更新内置 [`LCAnimeTheme v1.4.4`](https://github.com/123huaiyy/LCAnimeTheme/releases/tag/v1.4.4)**（`Ultimate-ThemeMod`）：
             - 修复横屏下布局切换被覆盖的问题，支持横屏布局策略选择；新增横幅磁贴、聚合文件夹、精选混合桌面共 9 种布局，支持背景图裁剪与图标圆角规范化。
             - 同步 iOS 26 底部/顶部液态玻璃明暗及主题色调、修复设置开关色彩、搜索框文字截断与聚合文件夹点击问题；ThemeMod 下隐藏原版重复「App」大标题与搜索框。

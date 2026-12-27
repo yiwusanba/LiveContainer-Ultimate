@@ -76,6 +76,8 @@ def verify_ipa(path: str, edition: str) -> None:
         marker_found = False
         fallback_found = False
         refreshall_found = False
+        signin_app_name_found = False
+        signin_identity_retry_found = False
         for n in names:
             if n.startswith("Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/") and not n.endswith("/"):
                 info_entry = z.getinfo(n)
@@ -92,9 +94,17 @@ def verify_ipa(path: str, edition: str) -> None:
                     fallback_found = True
                 if b"LCUltimatePendingRefreshAll" in blob:
                     refreshall_found = True
+                # SideSign names the app in GrandSlam `init`/`complete` (Apple -20970 fix) and
+                # SideStore rotates the anisette identity on -29004 (Apple environment mismatch).
+                if b"X-Apple-Client-App-Name" in blob and b"X-Apple-I-Client-Bundle-Id" in blob:
+                    signin_app_name_found = True
+                if b"Apple refused the anisette identity (-29004); rotating identity and retrying" in blob:
+                    signin_identity_retry_found = True
         assert marker_found, "SideSign memory entitlement retention patch string NOT found in embedded SideStore!"
         assert fallback_found, "SideStore tiered fallback patch string NOT found in embedded SideStore!"
         assert refreshall_found, "SideStore one-tap refreshall deeplink patch string NOT found in embedded SideStore!"
+        assert signin_app_name_found, "SideSign app-identity headers patch (-20970 fix) NOT found in embedded SideStore!"
+        assert signin_identity_retry_found, "SideStore anisette identity rotation patch (-29004 fix) NOT found in embedded SideStore!"
 
         # Verify SideStore natively ibtool-compiled Simplified Chinese (zh-Hans) localization + en.lproj fallback
         ss_locs = set(ss_info.get("CFBundleLocalizations", []))

@@ -17,7 +17,7 @@
   </a>
 </p>
 
-基于官方 **LiveContainer 3.8.15 (`5e25b29`)**（已切换原生 `Security.framework` 签名器，移除 `ZSign` 与 `OpenSSL`）、源码补丁版 **SideStore `0.7.0+6c257acf`**（含 `iloader` 配对文件修复与 URL Scheme 校验修复、`SideSign@752d1ef6`）与 **StikDebug `3.3.0` / StikJIT `2.0.1`** 源码级深度整合，仅占用 **1 个免费开发者侧载 App 名额**，**零额外 App ID 消耗**。精简保留两大官方发行版：**Ultimate 主力版** 与 **Ultimate-ThemeMod 内置主题与 Mod 零闪烁版**。
+基于官方 **LiveContainer 3.8.15 (`5e25b29`)**（已切换原生 `Security.framework` 签名器，移除 `ZSign` 与 `OpenSSL`）、源码补丁版 **SideStore `0.7.0+6c257acf`**（含 `iloader` 配对文件修复与 URL Scheme 校验修复、`SideSign@752d1ef6` 登录修复补丁）与 **StikDebug `3.3.0` / StikJIT `2.0.1`** 源码级深度整合，仅占用 **1 个免费开发者侧载 App 名额**，**零额外 App ID 消耗**。精简保留两大官方发行版：**Ultimate 主力版** 与 **Ultimate-ThemeMod 内置主题与 Mod 零闪烁版**。
 
 ---
 
@@ -72,6 +72,11 @@
 - **原生本机无线自配对（`StikPairFFI`）**：内置 Rust 编译的 `StikPairFFI.xcframework`，iOS 26/27 设备端免电脑完成无线自配对并一键同步至内置 SideStore / 导出给 LocalDevVPN。
 - **三项内存权限源码级保留 + 免费账号优雅回退**：移植 `SideSign` 权限保留补丁（`increased-memory-limit`、`extended-virtual-addressing`、`increased-debugging-memory-limit`）与免费开发者账号 `FetchProvisioningProfilesOperation` 两级自动回退。
 - **系统游戏模式 & 性能与 JIT 中心**：默认支持 `LSSupportsGameMode` / `GCSupportsGameMode` / ProMotion 高刷，并在设置页顶部集中提供内存与权限核对、回环实测、配对与 DDI 管理、脚本库与脱敏诊断报告导出。
+
+### 6. 修复内置 SideStore 登录 `-20970` / `-29004`（适配 Apple 2026-12-25 新策略）
+- **`-20970`（"Your account information was entered incorrectly"）**：自 2026-12-25 起，Apple 对未声明来源 App 的 GrandSlam `init` 请求一律返回 `-20970`（即使 Apple ID 与密码正确）。参照 [SideInstaller 2.7.1](https://github.com/FrizzleM/SideInstaller) 与 [SideKite 2.3.2](https://github.com/zhosix/sidekite) 的修复方式，`SideSign` 在密码交换（`init` / `complete`）请求中附带 `X-Apple-Client-App-Name: SideStore` 与 `X-Apple-I-Client-Bundle-Id: com.SideStore.SideStore`，Apple 恢复按账号校验（`apptokens` 与 2FA 页面保持原样）。
+- **`-29004`（possible environment mismatch）**：自 2026-12-20 起 Apple 会拒绝约 11/12 的新 anisette 身份且永不再接受。登录遇到 `-29004` 时，内置 SideStore 会自动丢弃被拒身份并重新生成（新的 identifier + adi.pb，最多 40 次，每次约 3-4 秒），无需再手动「重置 adi.pb」反复重试。
+- **验证**：`scripts/verify_ipas.py` 在每次云端构建后强制检查内置 `SideStoreApp.framework` 二进制中已包含上述请求头与身份轮换标记，缺失则构建失败。
 
 ---
 

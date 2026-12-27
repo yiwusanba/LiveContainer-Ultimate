@@ -1,0 +1,101 @@
+diff --git a/SideStore/Core/Operations/StandaloneOperations/SignInOperation.swift b/SideStore/Core/Operations/StandaloneOperations/SignInOperation.swift
+index 1ff9135..e338904 100644
+--- a/SideStore/Core/Operations/StandaloneOperations/SignInOperation.swift
++++ b/SideStore/Core/Operations/StandaloneOperations/SignInOperation.swift
+@@ -142,33 +142,73 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
+         }
+     }
+     
++    /// How many fresh anisette identities a sign-in offers Apple after -29004.
++    /// Since 2026-12-20 Apple refuses most newly provisioned identities (about
++    /// eleven in twelve on 2026-12-25) and never accepts a refused one again, so
++    /// the only way on is another identity. At 3-4 seconds each, 40 fail together
++    /// about once in 30 sign-ins.
++    private static let maxAnisetteIdentityAttempts = 40
++
++    /// -29004, "This action could not be completed due to possible environment
++    /// mismatch": Apple turning down the anisette identity before it looks at the
++    /// account. Another identity has the same chance again.
++    private static func isAppleEnvironmentMismatch(_ error: Error) -> Bool {
++        if let serverError = error as? ServerError,
++           case .underlyingError(let code, let message) = serverError {
++            return code == -29004 || message.localizedCaseInsensitiveContains("environment mismatch")
++        }
++        return error.localizedDescription.contains("-29004")
++    }
++
++    /// Drops the anisette identity Apple just refused so the next fetch
++    /// provisions a fresh one (new identifier, new adi.pb).
++    private func rotateAnisetteIdentity() {
++        AnisetteConfigManager.shared.anisetteIdentifier = nil
++        AnisetteConfigManager.shared.anisetteAdiBlob = nil
++        SideSign.AnisetteDataManager.shared.clearCache()
++    }
++
+     private func signIn(appleID: String, password: String) async throws -> (ALTAccount, ALTAppleAPISession) {
+         self.appleIDEmailAddress = appleID
+-        
+-        let anisetteData = try await self.getAnisetteData()
+         let handler = self.signInHandler
+-        
+-        let xcodeVersion = await AnisetteConfigManager.shared.resolvedXcodeVersion()
+-
+-        let (account, session) = try await AuthManager.shared.signIn(
+-            appleID: appleID,
+-            password: password,
+-            anisetteData: anisetteData,
+-            xcodeVersion: xcodeVersion,
+-            accountRepairHandler: { url, message in
+-                await handler.accountRepair(url: url, message: message)
+-            },
+-            verificationHandler: { request in
+-                try await handler.verificationCode(for: request)
++
++        var identityAttempt = 0
++        while true {
++            if self.isCancelled { throw OperationError.cancelled }
++
++            let anisetteData = try await self.getAnisetteData()
++            let xcodeVersion = await AnisetteConfigManager.shared.resolvedXcodeVersion()
++
++            do {
++                let (account, session) = try await AuthManager.shared.signIn(
++                    appleID: appleID,
++                    password: password,
++                    anisetteData: anisetteData,
++                    xcodeVersion: xcodeVersion,
++                    accountRepairHandler: { url, message in
++                        await handler.accountRepair(url: url, message: message)
++                    },
++                    verificationHandler: { request in
++                        try await handler.verificationCode(for: request)
++                    }
++                )
++
++                AuthManager.shared.adsid = session.dsid
++                AuthManager.shared.xcodeToken = session.authToken
++                AuthManager.shared.currentAppleID = appleID
++                AuthManager.shared.password = password
++
++                return (account, session)
++            } catch {
++                guard identityAttempt < Self.maxAnisetteIdentityAttempts,
++                      Self.isAppleEnvironmentMismatch(error) else {
++                    throw error
++                }
++                identityAttempt += 1
++                self.debugLog("[SignInOperation] Apple refused the anisette identity (-29004); rotating identity and retrying (\(identityAttempt)/\(Self.maxAnisetteIdentityAttempts))...")
++                self.rotateAnisetteIdentity()
+             }
+-        )
+-        
+-        AuthManager.shared.adsid = session.dsid
+-        AuthManager.shared.xcodeToken = session.authToken
+-        AuthManager.shared.currentAppleID = appleID
+-        AuthManager.shared.password = password
+-        
+-        return (account, session)
++        }
+     }
+ 
+ 

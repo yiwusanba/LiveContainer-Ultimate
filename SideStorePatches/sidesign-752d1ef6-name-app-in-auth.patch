@@ -1,0 +1,48 @@
+diff --git a/Sources/DeveloperPortal/Authentication.swift b/Sources/DeveloperPortal/Authentication.swift
+index 0b8e0f2..7028803 100644
+--- a/Sources/DeveloperPortal/Authentication.swift
++++ b/Sources/DeveloperPortal/Authentication.swift
+@@ -13,6 +13,18 @@ private enum PushedCodeState {
+     @TaskLocal static var handled = false
+ }
+ 
++/// The app the password exchange (`init`, `complete`) says it comes from.
++///
++/// Since 2026-12-25 Apple answers an `init` that names no app with -20970,
++/// "Your account information was entered incorrectly", for Apple IDs that are
++/// right, without looking at the account. A name in either
++/// `X-Apple-I-Client-Bundle-Id` or `X-Apple-Client-App-Name` (or cpd's
++/// `capp`/`cbid`) makes Apple answer about the account again; any name works.
++private enum AppIdentity {
++    static let bundleID = "com.SideStore.SideStore"
++    static let appName = "SideStore"
++}
++
+ public extension DeveloperPortal {
+ 
+     func authenticate(appleID unsanitizedAppleID: String,
+@@ -317,13 +329,23 @@ public extension DeveloperPortal {
+         request.httpMethod = "POST"
+         request.httpBody = plistData
+ 
+-        let headers: [String: String] = [
++        var headers: [String: String] = [
+             "Content-Type": "text/x-xml-plist",
+             "X-MMe-Client-Info": anisetteData.clientInfo,
+             "Accept": "*/*",
+             "User-Agent": h.grandSlam.userAgent,
+             "Connection": "close"
+         ]
++
++        // Only the password exchange names the app: Apple answers an `init`
++        // without a name with -20970 since 2026-12-25. `apptokens` and the 2FA
++        // pages are read without one, and an `apptokens` request naming another
++        // app may be refused as "Invalid Requester".
++        let operation = requestParameters["o"] as? String
++        if operation == "init" || operation == "complete" {
++            headers["X-Apple-I-Client-Bundle-Id"] = AppIdentity.bundleID
++            headers["X-Apple-Client-App-Name"] = AppIdentity.appName
++        }
+         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+ 
+         if let allHeaders = request.allHTTPHeaderFields {
